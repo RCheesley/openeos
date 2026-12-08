@@ -112,6 +112,7 @@ A living checklist of what's been built and what's coming next. PRs welcome for 
 - [x] All-teams scope on the Priorities list, the Metrics Boards list and the dashboard
 - [x] Team page module tiles with live counts
 - [x] Full data export for one organisation, and import into another instance
+- [x] Spreadsheet import: Priorities, Metrics, Actions and Blockers from CSV templates, with a preview before anything is saved
 
 ---
 

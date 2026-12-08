@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block page_title %}Check the import{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="mb-4">
+            <a href="{% url 'accounts:org_import' %}" class="text-muted text-decoration-none small">
+                <i class="bi bi-arrow-left me-1"></i> Import from a spreadsheet
+            </a>
+            <h1 class="h3 mt-2 mb-0"><i class="bi {{ importer.icon }} me-2"></i>Check the import</h1>
+            <p class="text-muted mt-1">
+                {{ importer.label }} from <strong>{{ filename }}</strong> into <strong>{{ org.name }}</strong>.
+                Nothing has been saved yet.
+            </p>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-sm-3">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="text-muted small">Rows in the file</div>
+                    <div class="h4 mb-0">{{ plan.total_rows }}</div>
+                </div></div>
+            </div>
+            <div class="col-sm-3">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="text-muted small">Will be created</div>
+                    {% for label, count in plan.counts.items %}
+                    <div><span class="h4 mb-0">{{ count }}</span> <span class="small">{{ label }}</span></div>
+                    {% endfor %}
+                </div></div>
+            </div>
+            <div class="col-sm-3">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="text-muted small">Rows left out</div>
+                    <div class="h4 mb-0">{{ plan.skipped|length }}</div>
+                </div></div>
+            </div>
+            <div class="col-sm-3">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="text-muted small">Rows with errors</div>
+                    <div class="h4 mb-0 {% if plan.errors %}text-danger{% endif %}">{{ plan.error_rows }}</div>
+                </div></div>
+            </div>
+        </div>
+
+        {% if plan.errors %}
+        <div class="alert alert-danger" role="alert">
+            <i class="bi bi-x-octagon me-1"></i>
+            This file cannot be imported until every error below is fixed. Correct the spreadsheet,
+            save it as CSV and upload it again. Nothing is imported from a file that has errors.
+        </div>
+
+        {% if unknown_owners %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h6 fw-semibold">Owners who are not members of {{ org.name }}</h2>
+                <p class="small text-muted">
+                    People are never created by an import. <a href="{% url 'accounts:user_invite' %}">Invite them</a>
+                    first, or change the owner in the spreadsheet.
+                </p>
+                <ul class="mb-0">
+                    {% for email in unknown_owners %}<li>{{ email }}</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h6 fw-semibold">Errors</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">Every error in the file, by row</caption>
+                        <thead class="table-light">
+                            <tr><th scope="col">Row</th><th scope="col">Column</th><th scope="col">What is wrong</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for error in plan.errors %}
+                            <tr>
+                                <td>{{ error.row }}</td>
+                                <td>{{ error.column }}</td>
+                                <td>{{ error.message }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if plan.skipped %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h6 fw-semibold">Rows left out</h2>
+                <p class="small text-muted">
+                    These rows match something that is already here, or repeat an earlier row,
+                    so importing them again would make duplicates.
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">Rows that will not be imported, and why</caption>
+                        <thead class="table-light">
+                            <tr><th scope="col">Row</th><th scope="col">Record</th><th scope="col">Why</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for item in plan.skipped %}
+                            <tr>
+                                <td>{{ item.row }}</td>
+                                <td>{{ item.label }}</td>
+                                <td>{{ item.reason }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if creates %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h6 fw-semibold">{% if plan.errors %}Rows that are ready{% else %}What will be created{% endif %}</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">Rows that pass every check</caption>
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">Row</th>
+                                {% for header in plan.preview_headers %}<th scope="col">{{ header }}</th>{% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in creates %}
+                            <tr>
+                                <td>{{ item.row }}</td>
+                                {% for cell in item.cells %}<td>{{ cell }}</td>{% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if creates_hidden %}
+                <p class="small text-muted mt-2 mb-0">And {{ creates_hidden }} more.</p>
+                {% endif %}
+            </div>
+        </div>
+        {% elif not plan.errors %}
+        <div class="alert alert-info" role="status">
+            <i class="bi bi-info-circle me-1"></i>
+            There is nothing new in this file. Everything in it is already here.
+        </div>
+        {% endif %}
+
+        <form method="post" class="d-flex gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="digest" value="{{ digest }}">
+            {% if plan.can_import %}
+            <button type="submit" name="confirm" value="1" class="btn btn-dark">
+                <i class="bi bi-check-lg me-1"></i> Import
+            </button>
+            {% endif %}
+            <button type="submit" name="cancel" value="1" class="btn btn-outline-secondary">
+                {% if plan.can_import %}Cancel{% else %}Upload a different file{% endif %}
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -124,6 +124,11 @@ MEDIA_ACCEL_REDIRECT = config('MEDIA_ACCEL_REDIRECT', default=False, cast=bool)
 # exported on the server with manage.py export_organization, which has no limit.
 EXPORT_MAX_BYTES = config('EXPORT_MAX_BYTES', default=500 * 1024 * 1024, cast=int)
 
+# Limits on one spreadsheet (CSV) import. A file is checked and previewed in
+# the request that uploads it, so both stay small.
+IMPORT_MAX_BYTES = config('IMPORT_MAX_BYTES', default=1024 * 1024, cast=int)
+IMPORT_MAX_ROWS = config('IMPORT_MAX_ROWS', default=1000, cast=int)
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = '/accounts/login/'

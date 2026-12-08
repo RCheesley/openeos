@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
 from apps.accountability.models import AccountabilityNode, AccountabilityRole
@@ -160,6 +161,90 @@ class OrganisationIsolationTest(TestCase):
         orphan = User.objects.create_user(username='orphan', password='pw')
         self.client.force_login(orphan)
         self.assertEqual(self.client.get(f'/rocks/{self.mine["rock"].pk}/').status_code, 404)
+
+
+class SpreadsheetImportIsolationTest(TestCase):
+    """A spreadsheet import reaches only the active organisation, whatever the file names."""
+
+    HEADER = 'Title,Team,Owner email,Due date'
+    METRIC_HEADER = 'Metrics Board,Team,Metric,Owner email,Goal,2026-01-12'
+
+    def setUp(self):
+        self.mine = build_org('Mine')
+        self.theirs = build_org('Theirs')
+        for fixture in (self.mine, self.theirs):
+            fixture['user'].email = f'{fixture["user"].username}@example.com'
+            fixture['user'].save()
+        self.client.force_login(self.mine['user'])
+
+    def run_import(self, record_type, *lines):
+        """Upload, then confirm whatever the preview says. Returns the previewed plan."""
+        data = ('\n'.join(lines) + '\n').encode()
+        resp = self.client.post('/org/import/', {
+            'record_type': record_type, 'date_format': 'iso',
+            'file': SimpleUploadedFile('import.csv', data, content_type='text/csv'),
+        })
+        self.assertRedirects(resp, '/org/import/preview/', fetch_redirect_response=False)
+        resp = self.client.get('/org/import/preview/')
+        plan = resp.context['plan']
+        digest = resp.context['digest']
+        resp = self.client.post('/org/import/preview/', {'confirm': '1', 'digest': digest})
+        self.assertEqual(resp.status_code, 302 if plan.can_import else 200)
+        return plan
+
+    def test_cannot_file_records_under_another_orgs_team(self):
+        for record_type, model in (('rocks', Rock), ('todos', ToDo)):
+            with self.subTest(record_type=record_type):
+                before = model.objects.count()
+                plan = self.run_import(
+                    record_type, self.HEADER,
+                    'Planted,Theirs Team,mineadmin@example.com,2026-03-31',
+                )
+                self.assertEqual(plan.errors[0].column, 'Team')
+                self.assertEqual(model.objects.count(), before)
+        before = Issue.objects.count()
+        plan = self.run_import('issues', 'Title,Team', 'Planted,Theirs Team')
+        self.assertEqual(plan.errors[0].column, 'Team')
+        self.assertEqual(Issue.objects.count(), before)
+
+    def test_cannot_make_another_orgs_user_an_owner(self):
+        plan = self.run_import(
+            'rocks', self.HEADER, 'Planted,Mine Team,theirsadmin@example.com,2026-03-31',
+        )
+        self.assertEqual(plan.unknown_owners, {'theirsadmin@example.com'})
+        self.assertFalse(Rock.objects.filter(title='Planted').exists())
+
+    def test_cannot_add_to_another_orgs_scorecard(self):
+        plan = self.run_import(
+            'metrics', self.METRIC_HEADER,
+            'Theirs Scorecard,Theirs Team,Theirs Metric,mineadmin@example.com,1,99',
+        )
+        self.assertEqual(plan.errors[0].column, 'Team')
+        self.assertEqual(self.theirs['metric'].entries.count(), 1)
+        self.assertEqual(self.theirs['scorecard'].metrics.count(), 1)
+
+    def test_same_names_as_another_org_stay_in_the_active_org(self):
+        Team.objects.create(organization=self.mine['org'], name='Theirs Team')
+        plan = self.run_import(
+            'metrics', self.METRIC_HEADER,
+            'Theirs Scorecard,Theirs Team,Theirs Metric,mineadmin@example.com,1,99',
+        )
+        self.assertEqual(plan.errors, [])
+        created = ScorecardMetric.objects.get(name='Theirs Metric', owner=self.mine['user'])
+        self.assertEqual(created.scorecard.team.organization, self.mine['org'])
+        self.assertEqual(created.entries.count(), 1)
+        self.assertEqual(self.theirs['metric'].entries.count(), 1)
+        self.assertEqual(self.theirs['scorecard'].metrics.count(), 1)
+
+    def test_another_orgs_records_are_neither_shown_nor_counted_as_duplicates(self):
+        resp = self.client.get('/org/import/')
+        self.assertContains(resp, 'Mine Team')
+        self.assertNotContains(resp, 'Theirs')
+        plan = self.run_import(
+            'rocks', self.HEADER, 'Theirs Rock,Mine Team,mineadmin@example.com,2026-03-31',
+        )
+        self.assertEqual(plan.skipped, [])
+        self.assertEqual(Rock.objects.filter(title='Theirs Rock').count(), 2)
 
 
 class TeamSwitchRedirectTest(TestCase):

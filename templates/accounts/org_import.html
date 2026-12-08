@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block page_title %}Import from a spreadsheet{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="mb-4">
+            <a href="{% url 'accounts:org_detail' %}" class="text-muted text-decoration-none small">
+                <i class="bi bi-arrow-left me-1"></i> Organisation
+            </a>
+            <h1 class="h3 mt-2 mb-0"><i class="bi bi-box-arrow-in-up me-2"></i>Import from a spreadsheet</h1>
+            <p class="text-muted mt-1">
+                Bring records into <strong>{{ org.name }}</strong> from another tool. Export what you can
+                to a spreadsheet, paste it into one of the templates below, save it as CSV and upload it here.
+                You see a preview of what will be created before anything is saved.
+            </p>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-semibold">1. Fill in a template</h2>
+                <p class="text-muted small">
+                    Each kind of record has its own template. Keep the header row as it is and add one row
+                    for each record. Owners are matched to members of this organisation by email address,
+                    so invite anyone who is missing before you import.
+                </p>
+                <div class="accordion" id="import-templates">
+                    {% for importer in importers %}
+                    <div class="accordion-item">
+                        <h3 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                                    data-bs-target="#import-{{ importer.slug }}" aria-expanded="false"
+                                    aria-controls="import-{{ importer.slug }}">
+                                <i class="bi {{ importer.icon }} me-2"></i>{{ importer.label }}
+                            </button>
+                        </h3>
+                        <div id="import-{{ importer.slug }}" class="accordion-collapse collapse"
+                             data-bs-parent="#import-templates">
+                            <div class="accordion-body">
+                                <p>{{ importer.description }}</p>
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle">
+                                        <caption class="visually-hidden">Columns in the {{ importer.label }} template</caption>
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th scope="col">Column</th>
+                                                <th scope="col">What goes in it</th>
+                                                <th scope="col">Example</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for column in importer.columns %}
+                                            <tr>
+                                                <th scope="row" class="text-nowrap fw-semibold">
+                                                    {{ column.header }}
+                                                    {% if column.required %}<span class="text-danger" title="Required">*</span><span class="visually-hidden"> (required)</span>{% endif %}
+                                                </th>
+                                                <td>{{ column.hint }}</td>
+                                                <td class="text-muted">{{ column.example }}</td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% if importer.slug == 'metrics' %}
+                                <p class="small text-muted">
+                                    To bring weekly values with you, add a column for each week and put a date
+                                    from that week in its heading. The template has two to start you off.
+                                    Empty cells are left out.
+                                </p>
+                                {% endif %}
+                                <a href="{% url 'accounts:org_import_template' importer.slug %}" class="btn btn-outline-dark btn-sm">
+                                    <i class="bi bi-download me-1"></i> Download the {{ importer.label }} template
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <p class="small text-muted mt-3 mb-0">
+                    {% if teams %}
+                    Teams in this organisation:
+                    {% for team in teams %}<span class="badge bg-light text-dark border me-1">{{ team.name }}</span>{% endfor %}
+                    {% else %}
+                    This organisation has no teams yet. <a href="{% url 'accounts:team_create' %}">Add a team</a>
+                    before you import.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h2 class="h5 fw-semibold">2. Upload it for checking</h2>
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">{{ form.non_field_errors.0 }}</div>
+                    {% endif %}
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="{{ form.record_type.id_for_label }}" class="form-label fw-semibold">{{ form.record_type.label }}</label>
+                            {{ form.record_type }}
+                            {% if form.record_type.errors %}
+                            <div class="text-danger small mt-1">{{ form.record_type.errors.0 }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="{{ form.date_format.id_for_label }}" class="form-label fw-semibold">{{ form.date_format.label }}</label>
+                            {{ form.date_format }}
+                            {% if form.date_format.errors %}
+                            <div class="text-danger small mt-1">{{ form.date_format.errors.0 }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label for="{{ form.file.id_for_label }}" class="form-label fw-semibold">{{ form.file.label }}</label>
+                            {{ form.file }}
+                            {% if form.file.errors %}
+                            <div class="text-danger small mt-1" role="alert">{{ form.file.errors.0 }}</div>
+                            {% endif %}
+                            <div class="form-text">
+                                Up to {{ max_size }} and {{ max_rows }} rows in one file, saved as CSV in UTF-8.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="submit" class="btn btn-dark">
+                            <i class="bi bi-search me-1"></i> Check the file
+                        </button>
+                        <a href="{% url 'accounts:org_detail' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
