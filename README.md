@@ -153,6 +153,12 @@ host's cron:
 0 7 * * * cd /path/to/empresadence && docker compose -f docker-compose.prod.yml exec -T web python manage.py send_daily_notifications
 ```
 
+To leave some organisations out of the daily run (one that is archived or on hold, say), set
+`ORGANIZATION_WRITABLE_CHECK` to the dotted path of a function that takes an organisation and
+returns whether it is writable. The command skips the ones that are not and reports how many
+it skipped. With the variable unset, every organisation is writable. The web interface does
+not consult it, so it does not make an organisation read-only for people who are signed in.
+
 Rock off-track alerts and user-invite emails are sent immediately and need no scheduling.
 Configure SMTP via the `EMAIL_*` variables in `.env` (see `.env.example`) — without
 `EMAIL_HOST` set, emails print to the container logs instead of sending, which is fine for

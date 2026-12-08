@@ -152,6 +152,10 @@ SITE_URL = config('SITE_URL', default='http://localhost:8000')
 # Days an invitation to join an organisation stays open before it must be re-sent.
 INVITATION_EXPIRY_DAYS = config('INVITATION_EXPIRY_DAYS', default=14, cast=int)
 
+# Dotted path of a callable taking an Organization and returning whether it is
+# writable. Empty means every organisation is. See apps/accounts/writable.py.
+ORGANIZATION_WRITABLE_CHECK = config('ORGANIZATION_WRITABLE_CHECK', default='')
+
 # Name shown in the navbar, page titles and emails when no organisation
 # branding applies (the main host's login page, for instance).
 DEFAULT_BRAND_NAME = config('BRAND_NAME', default='Empresadence')

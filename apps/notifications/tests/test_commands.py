@@ -1,8 +1,9 @@
 from datetime import date, timedelta
+from io import StringIO
 
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 
 from apps.accounts.models import Membership, Organization, Team
@@ -71,3 +72,59 @@ class SendDailyNotificationsTest(TestCase):
         )
         call_command('send_daily_notifications')
         self.assertEqual(len(mail.outbox), 0)
+
+
+class SendDailyNotificationsWritableCheckTest(TestCase):
+    """One overdue To-Do and one meeting today in each of two organisations."""
+
+    CHECKS = 'apps.accounts.tests.test_writable'
+
+    def setUp(self):
+        for name in ('Open', 'Held'):
+            org = Organization.objects.create(name=f'{name} Org')
+            team = Team.objects.create(organization=org, name=f'{name} Team')
+            user = User.objects.create_user(
+                username=name.lower(), email=f'{name.lower()}@example.com', password='pw'
+            )
+            Membership.objects.create(user=user, organization=org)
+            user.profile.teams.add(team)
+            ToDo.objects.create(
+                title=f'{name} late thing', owner=user, team=team,
+                due_date=date.today() - timedelta(days=1),
+            )
+            Meeting.objects.create(team=team, scheduled_date=date.today())
+
+    def run_command(self):
+        out = StringIO()
+        call_command('send_daily_notifications', stdout=out)
+        return out.getvalue()
+
+    def recipients(self):
+        return sorted({address for message in mail.outbox for address in message.to})
+
+    def test_every_organisation_is_notified_when_the_setting_is_empty(self):
+        output = self.run_command()
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertNotIn('Skipped', output)
+
+    @override_settings(ORGANIZATION_WRITABLE_CHECK=f'{CHECKS}.only_open_orgs')
+    def test_organisations_that_are_not_writable_are_skipped_and_counted(self):
+        output = self.run_command()
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.recipients(), ['open@example.com'])
+        self.assertIn('Sent 1 overdue To-Do digest(s) and 1 meeting reminder(s).', output)
+        self.assertIn('Skipped 1 organisation(s) that are not writable.', output)
+
+    @override_settings(ORGANIZATION_WRITABLE_CHECK=f'{CHECKS}.always_raises')
+    def test_a_check_that_raises_does_not_stop_the_run(self):
+        with self.assertLogs('apps.accounts.writable', level='ERROR'):
+            output = self.run_command()
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertNotIn('Skipped', output)
+
+    @override_settings(ORGANIZATION_WRITABLE_CHECK='no.such.module.check')
+    def test_a_path_that_cannot_be_loaded_does_not_stop_the_run(self):
+        with self.assertLogs('apps.accounts.writable', level='ERROR'):
+            output = self.run_command()
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertIn('Sent 2 overdue To-Do digest(s) and 2 meeting reminder(s).', output)
